@@ -1,0 +1,40 @@
+name: Remove verified carousel artwork
+on:
+  workflow_dispatch:
+    inputs:
+      lessons:
+        description: 'Verified live lesson number(s), comma-separated; 002 through 014 only'
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: approved-media-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Remove only exact approved copies from current branch
+        env:
+          LESSONS: ${{ inputs.lessons }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+          selection=os.environ["LESSONS"].split(",")
+          if not selection or len(selection)>13 or any(not re.fullmatch(r"00[2-9]|01[0-4]",s) for s in selection):
+              raise SystemExit("Invalid lesson selection")
+          for lesson in set(selection):
+              for slide in range(1,8):
+                  subprocess.run(["git","rm","--ignore-unmatch","--",f"Lesson-{lesson}-{slide:02d}.jpg"],check=True)
+          PY
+          if git diff --cached --quiet; then
+            echo 'Already removed; no changes'
+          else
+            git -c user.name='Naisha media cleanup' -c user.email='naisha-media@users.noreply.github.com' commit -m 'Remove verified live carousel copies'
+            git push origin HEAD:main
+          fi
